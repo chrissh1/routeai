@@ -31,7 +31,7 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         model: MODELS[tier],
-        max_tokens: tier === 'quick' ? 2048 : 16000,
+        max_tokens: tier === 'quick' ? 2048 : 12000,
         system: 'You are the planning engine behind a trip-planner web app. Your reply is parsed by code: output exactly one JSON object in the shape the user message describes, with no prose, no markdown fences and no questions. If something is ambiguous, make a reasonable assumption and record it in the JSON.',
         messages: [{ role: 'user', content: prompt }]
       })

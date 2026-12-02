@@ -264,6 +264,7 @@ const persist = () => {
 
 /* ---------- Claude (via this site's /api/plan server function) ---------- */
 let abort = null;
+const newAbort = () => (abort = new AbortController());
 function extractJSON(text) {
   const t = String(text || '').replace(/```(?:json)?/gi, '');
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -276,7 +277,7 @@ function extractJSON(text) {
   }
 }
 async function askClaude(prompt, tier) {
-  abort = new AbortController();
+  if (!abort || abort.signal.aborted) abort = new AbortController();
   let res;
   try {
     res = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, tier }), signal: abort.signal });
@@ -401,21 +402,26 @@ Preferences: ${prefs.join('; ') || 'none'}
 Booking preferences: ${book.join('; ') || 'none'}
 ${extra ? 'Extra request from the traveler: ' + extra : ''}`;
 }
-function searchPrompt(extra) {
+const KIND_GOAL = {
+  best: 'the BEST overall match for the preferences (balance price, time and comfort)',
+  cheapest: 'the CHEAPEST total door-to-door option that still respects the time windows',
+  fastest: 'the FASTEST door-to-door option that still respects the time windows'
+};
+function searchPrompt(extra, kind) {
   return `You are RouteAI, a door-to-door trip planner for students. Today is ${fmtLong(new Date())}.
 ${tripBrief(extra)}
 
-Build 3 complete round-trip journey options, door to door, using real operators, real stations/airports/stops and the schedules and fares typical for these dates as best you know them. They are estimates; the traveler books on provider sites.
-- id "best": best match for the preferences; id "cheapest": lowest total; id "fastest": shortest door-to-door. Make them genuinely different journeys where possible.
-- Include first/last mile (walk, metro, bus, taxi) and buffers as their own segments (mode "buffer"): ~30 min for trains/coaches, ~2h for flights incl. security. Times are local 24h HH:MM.
-- Respect the time windows. Try to stay in budget; if impossible, still give the best options and say so in "warning".
-- Prices in ${S.trip.currency}, per person. "price" is the round-trip total per person and must equal the sum of "costs".
-- "bookable": true only for tickets that should be bought in advance (train, coach, flight). Put the operator name in "provider".
-- "why": 3–6 checks against the traveler's constraints; ok=false where it fails one.
-- If a place is ambiguous, pick the most likely and list it in "assumptions".
+Plan ONE complete round-trip journey: ${KIND_GOAL[kind]}. Use real operators, real stations/airports/stops and the schedules and fares typical for these dates as best you know them. They are estimates; the traveler books on provider sites.
+- Include first/last mile (walk, metro, bus, taxi) and buffers as their own segments (mode "buffer"): ~30 min for trains/coaches, ~2h for flights. Times are local 24h HH:MM.
+- At most 7 segments per direction. Keep every text field short: titles under 8 words, "detail" under 12 words, "note" and "warning" one short sentence each.
+- Respect the time windows. Try to stay in budget; if impossible, say so in "warning".
+- Prices in ${S.trip.currency}, per person. "price" is the round-trip total per person and equals the sum of "costs".
+- "bookable": true only for tickets bought in advance (train, coach, flight); put the operator in "provider".
+- "why": 3–5 short checks against the traveler's constraints; ok=false where it fails one.
+- If a place is ambiguous, pick the most likely and note it in "assumptions".
 
 Reply with ONLY this JSON, no prose:
-{"assumptions":["..."],"journeys":[{"id":"best","title":"short friendly name, max 6 words","price":0,"outTimes":"HH:MM → HH:MM (door to door)","retTimes":"HH:MM → HH:MM","outMinutes":0,"retMinutes":0,"changes":0,"modes":"Walk + Eurostar + ferry","route":"Place → mode → Place → …","note":"1–2 sentences comparing with the other options","warning":"one practical caution","why":[{"ok":true,"text":"..."}],"costs":[{"label":"Outbound train","amount":0}],"legs":{"outbound":[{"time":"HH:MM","arrive":"HH:MM","mode":"walk|metro|bus|coach|train|flight|ferry|taxi|buffer|drive","title":"…","from":"…","to":"…","detail":"duration, class, tips","provider":"","bookable":false,"price":0}],"return":[]}}]}`;
+{"assumptions":["..."],"journey":{"id":"${kind}","title":"short friendly name","price":0,"outTimes":"HH:MM → HH:MM","retTimes":"HH:MM → HH:MM","outMinutes":0,"retMinutes":0,"changes":0,"modes":"Walk + Eurostar + ferry","route":"Place → mode → Place → …","note":"…","warning":"…","why":[{"ok":true,"text":"…"}],"costs":[{"label":"Outbound train","amount":0}],"legs":{"outbound":[{"time":"HH:MM","arrive":"HH:MM","mode":"walk|metro|bus|coach|train|flight|ferry|taxi|buffer|drive","title":"…","from":"…","to":"…","detail":"…","provider":"","bookable":false,"price":0}],"return":[]}}}`;
 }
 function parsePrompt() {
   const t = S.trip;
@@ -460,18 +466,25 @@ async function search(extra) {
   const t = S.trip;
   if (!t.origin.trim() || !t.destination.trim()) return toast('Add where you’re leaving from and where you’re going.', true);
   if (!toDate(t.outbound) || !toDate(t.returnDate) || toDate(t.returnDate) <= toDate(t.outbound)) return toast('Check your dates: the return must be after the outbound.', true);
-  S.loading = true; S.loadStep = 0; S.page = 'results'; render(); window.scrollTo({ top: 0 });
+  newAbort(); S.loading = true; S.loadStep = 0; S.page = 'results'; render(); window.scrollTo({ top: 0 });
   const timer = setInterval(() => { if (S.loadStep < 3) { S.loadStep++; render(); } }, 6000);
   try {
-    let r;
-    try { r = await askClaude(searchPrompt(extra), 'default'); }
-    catch (e) { if (e.name === 'AbortError' || e.code === 'unavailable' || e.code === 'not_granted' || e.code === 'rate_limited') throw e; r = await askClaude(searchPrompt(extra), 'default'); }
-    const raw = Array.isArray(r) ? r : Array.isArray(r.journeys) ? r.journeys : Array.isArray(r.options) ? r.options : Array.isArray(r.routes) ? r.routes : [];
-    const journeys = raw.slice(0, 5).map(normJourney).filter(j => j.legs.outbound.length || j.price);
-    if (!journeys.length) { const x = new Error('Claude didn’t return any journeys for this trip. Try adding a city name to each address.'); x.code = 'bad_reply'; throw x; }
+    const kinds = ['best', 'cheapest', 'fastest'];
+    const settled = await Promise.allSettled(kinds.map(async k => {
+      let r;
+      try { r = await askClaude(searchPrompt(extra, k), 'default'); }
+      catch (e) { if (e.name === 'AbortError' || ['unavailable', 'not_granted', 'rate_limited'].includes(e.code)) throw e; r = await askClaude(searchPrompt(extra, k), 'default'); }
+      const j = normJourney({ ...(r.journey || (Array.isArray(r.journeys) ? r.journeys[0] : r)), id: k }, 0);
+      if (!j.legs.outbound.length && !j.price) { const x = new Error('empty journey'); x.code = 'bad_reply'; throw x; }
+      return { j, assumptions: Array.isArray(r.assumptions) ? r.assumptions : [] };
+    }));
+    const ok = settled.filter(x => x.status === 'fulfilled').map(x => x.value);
+    if (!ok.length) throw settled.find(x => x.status === 'rejected').reason;
+    const journeys = ok.map(x => x.j);
+    const r = { assumptions: [...new Set(ok.flatMap(x => x.assumptions).map(a => str(a, 200)))] };
     S.results = { id: String(Date.now()), source: 'ai', generatedAt: Date.now(), trip: { ...t }, extra: extra || '', assumptions: (r.assumptions || []).slice(0, 5).map(a => str(a, 200)), journeys };
     S.maxPrice = null; S.sort = 'best';
-    toast(`Found ${journeys.length} door-to-door options.`);
+    toast(journeys.length === 3 ? 'Found 3 door-to-door options.' : `Found ${journeys.length} of 3 options. Tap Refresh options to try for the rest.`);
   } catch (e) {
     if (e.name === 'AbortError') { toast('Search cancelled.'); }
     else if (e.code === 'unavailable' || e.code === 'not_granted') { S.results = demoResults(); toast('AI search isn’t set up on this site yet, so you’re seeing the sample Paris → Amsterdam trip.', true); }
