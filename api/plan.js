@@ -22,20 +22,25 @@ export default async function handler(req, res) {
   if (!prompt || prompt.length > MAX_PROMPT_CHARS) return res.status(400).json({ error: 'Missing or too-long prompt' });
 
   try {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const payload = {
+      model: MODELS[tier],
+      max_tokens: tier === 'quick' ? 2048 : 16000,
+      // No hidden reasoning: the whole token budget goes to the visible answer.
+      thinking: { type: 'disabled' },
+      system: 'You are the planning engine behind a trip-planner web app. Your reply is parsed by code: output exactly one JSON object in the shape the user message describes, with no prose, no markdown fences and no questions. Be brief. If something is ambiguous, make a reasonable assumption and record it in the JSON.',
+      messages: [{ role: 'user', content: prompt }]
+    };
+    const call = body => fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: MODELS[tier],
-        max_tokens: tier === 'quick' ? 2048 : 12000,
-        system: 'You are the planning engine behind a trip-planner web app. Your reply is parsed by code: output exactly one JSON object in the shape the user message describes, with no prose, no markdown fences and no questions. If something is ambiguous, make a reasonable assumption and record it in the JSON.',
-        messages: [{ role: 'user', content: prompt }]
-      })
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify(body)
     });
+    let r = await call(payload);
+    if (r.status === 400) {
+      // Some models don't accept the thinking setting: retry without it.
+      const err = await r.clone().json().catch(() => ({}));
+      if (/thinking/i.test(err?.error?.message || '')) { delete payload.thinking; r = await call(payload); }
+    }
     const data = await r.json();
     if (!r.ok) {
       console.error('Claude API error', r.status, data);

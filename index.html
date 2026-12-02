@@ -265,6 +265,22 @@ const persist = () => {
 /* ---------- Claude (via this site's /api/plan server function) ---------- */
 let abort = null;
 const newAbort = () => (abort = new AbortController());
+function repairJSON(t) {
+  // Close a JSON text that was cut off mid-way, keeping only complete values.
+  const a = t.indexOf('{'); if (a < 0) return null;
+  t = t.slice(a);
+  const stack = []; let inStr = false, esc = false, lastGood = -1, goodStack = null;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{' || c === '[') stack.push(c);
+    else if (c === '}' || c === ']') { stack.pop(); lastGood = i; goodStack = stack.slice(); if (!stack.length) break; }
+  }
+  if (lastGood < 0) return null;
+  const closers = goodStack.reverse().map(c => c === '{' ? '}' : ']').join('');
+  try { return JSON.parse(t.slice(0, lastGood + 1).replace(/,\s*$/, '') + closers); } catch { return null; }
+}
 function extractJSON(text) {
   const t = String(text || '').replace(/```(?:json)?/gi, '');
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
@@ -284,7 +300,7 @@ async function askClaude(prompt, tier) {
   } catch (e) { if (e.name === 'AbortError') throw e; const x = new Error('unavailable'); x.code = 'unavailable'; throw x; }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const x = new Error(data.error || ('server error ' + res.status)); x.code = res.status === 429 ? 'rate_limited' : (res.status === 404 || res.status === 503) ? 'unavailable' : 'error'; throw x; }
-  if (data.stop_reason === 'max_tokens') { const x = new Error('Claude’s answer was too long and got cut off'); x.code = 'bad_reply'; throw x; }
+  if (data.stop_reason === 'max_tokens') { const x = new Error('Claude’s answer was too long and got cut off'); x.code = 'truncated'; x.partial = repairJSON(String(data.text || '')); throw x; }
   return extractJSON(data.text);
 }
 
@@ -407,13 +423,13 @@ const KIND_GOAL = {
   cheapest: 'the CHEAPEST total door-to-door option that still respects the time windows',
   fastest: 'the FASTEST door-to-door option that still respects the time windows'
 };
-function searchPrompt(extra, kind) {
+function searchPrompt(extra, kind, concise) {
   return `You are RouteAI, a door-to-door trip planner for students. Today is ${fmtLong(new Date())}.
 ${tripBrief(extra)}
 
-Plan ONE complete round-trip journey: ${KIND_GOAL[kind]}. Use real operators, real stations/airports/stops and the schedules and fares typical for these dates as best you know them. They are estimates; the traveler books on provider sites.
+Plan ONE complete round-trip journey: ${KIND_GOAL[kind]}. Plan ONLY the two travel days (getting there and getting back). Do NOT plan anything during the stay, however long the trip is. Use real operators, real stations/airports/stops and the schedules and fares typical for these dates as best you know them. They are estimates; the traveler books on provider sites.
 - Include first/last mile (walk, metro, bus, taxi) and buffers as their own segments (mode "buffer"): ~30 min for trains/coaches, ~2h for flights. Times are local 24h HH:MM.
-- At most 7 segments per direction. Keep every text field short: titles under 8 words, "detail" under 12 words, "note" and "warning" one short sentence each.
+- ${concise ? 'At most 4 segments per direction (merge short local hops). Titles under 5 words, "detail" under 6 words, "why" max 3 items, "costs" max 4 items.' : 'At most 7 segments per direction. Keep every text field short: titles under 8 words, "detail" under 12 words, "note" and "warning" one short sentence each.'}
 - Respect the time windows. Try to stay in budget; if impossible, say so in "warning".
 - Prices in ${S.trip.currency}, per person. "price" is the round-trip total per person and equals the sum of "costs".
 - "bookable": true only for tickets bought in advance (train, coach, flight); put the operator in "provider".
@@ -471,10 +487,19 @@ async function search(extra) {
   try {
     const kinds = ['best', 'cheapest', 'fastest'];
     const settled = await Promise.allSettled(kinds.map(async k => {
-      let r;
+      let r, partial = false;
       try { r = await askClaude(searchPrompt(extra, k), 'default'); }
-      catch (e) { if (e.name === 'AbortError' || ['unavailable', 'not_granted', 'rate_limited'].includes(e.code)) throw e; r = await askClaude(searchPrompt(extra, k), 'default'); }
+      catch (e) {
+        if (e.name === 'AbortError' || ['unavailable', 'not_granted', 'rate_limited'].includes(e.code)) throw e;
+        // Second try: ask for a shorter answer. If that is cut off too, keep whatever arrived complete.
+        try { r = await askClaude(searchPrompt(extra, k, true), 'default'); }
+        catch (e2) {
+          if (e2.name === 'AbortError') throw e2;
+          r = e2.partial || e.partial; if (!r) throw e2; partial = true;
+        }
+      }
       const j = normJourney({ ...(r.journey || (Array.isArray(r.journeys) ? r.journeys[0] : r)), id: k }, 0);
+      if (partial) j.warning = 'Some details were cut short. Check the full route on the provider’s site. ' + j.warning;
       if (!j.legs.outbound.length && !j.price) { const x = new Error('empty journey'); x.code = 'bad_reply'; throw x; }
       return { j, assumptions: Array.isArray(r.assumptions) ? r.assumptions : [] };
     }));
