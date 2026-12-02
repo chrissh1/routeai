@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RouteAI Trip Planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, trustworthy travel helper for students abroad (from the RouteAI Figma Make design)
+   IDEA: a door-to-door ticket wallet — every leg shown, nothing hidden
+   PICTURE: the live journey cards and itinerary timeline are the picture
+   COLOUR and TYPE: the design's own teal #176b60, mint #eaf5f0, ink #162e34; Manrope headings, Inter body
+   LAYOUT: the design's header + single column pages, two-column review/booking, stacking on phones */
+:root{color-scheme:light;--teal:#176b60;--teal-d:#0e5b52;--mint:#eaf5f0;--ink:#162e34;--navy:#172945;--muted:#607479;--line:#dde6e2;--line2:#dee8f2;--bg:#f9fbfe;--warn:#835b16;--warnbg:#fff4dd}
+*{box-sizing:border-box;min-width:0;margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button,a{transition:color .18s,background .18s,border-color .18s,box-shadow .18s,transform .18s}
+:focus-visible{outline:3px solid rgba(23,107,96,.28);outline-offset:2px}
+a{color:var(--teal);font-weight:600}
+h1{color:var(--navy);font:700 clamp(28px,4vw,36px)/1.25 Manrope,sans-serif;text-wrap:balance}
+h2{font-weight:600;font-size:22px}
+h3{font-weight:600}
+
+.header{min-height:86px;padding:12px 64px;display:flex;align-items:center;gap:40px;flex-wrap:wrap;border-bottom:1px solid #e0e8f2;background:#fff;position:sticky;top:0;z-index:10}
+.logo{display:flex;gap:10px;align-items:center;color:var(--teal);font-weight:700;font-size:24px;background:none;border:0}
+.header nav{display:flex;align-items:center;gap:36px;flex-wrap:wrap}
+.header nav button{position:relative;border:0;background:none;color:var(--teal);font-weight:600;font-size:13px;padding:12px 0;min-height:44px}
+.header nav button.active::after{content:"";position:absolute;bottom:4px;left:0;right:0;height:2px;border-radius:2px;background:var(--teal)}
+.header nav button:disabled{opacity:.4;cursor:not-allowed}
+.spacer{flex:1}
+.badge{border-radius:10px;background:var(--mint);color:var(--teal);padding:10px;font-weight:500;font-size:12px;white-space:nowrap}
+
+.page{max-width:1320px;padding:36px 64px 32px;display:flex;flex-direction:column;gap:28px}
+.eyebrow{color:var(--teal);font-weight:700;font-size:11px;letter-spacing:.02em}
+.lede{color:var(--muted);font-size:15px}
+.muted,small{color:var(--muted);font-size:12px}
+.card{border:1px solid var(--line2);border-radius:20px;background:#fff;box-shadow:0 8px 24px rgba(26,48,87,.08)}
+.request-card{padding:24px;display:flex;flex-direction:column;gap:14px}
+.request-card h3{font-size:18px}
+.request-card textarea{width:100%;min-height:110px;resize:vertical;border:1px solid transparent;border-radius:12px;padding:10px 12px;margin-left:-12px;font-size:clamp(17px,2vw,22px);line-height:1.45;background:transparent}
+.request-card textarea:hover{border-color:var(--line)}
+.request-card textarea:focus{border-color:var(--teal);outline:0;background:#fbfdfc}
+.row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.text-link{align-self:flex-start;width:max-content;max-width:100%;padding:0;border:0;background:none;color:var(--teal);font-weight:600;font-size:13px;min-height:32px}
+.text-link:hover,a:hover{color:#0e4d46;text-decoration:underline}
+
+.form-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.field{min-height:76px;display:flex;flex-direction:column;gap:6px;justify-content:center;padding:12px 24px;border:1px solid var(--line);border-radius:18px;background:#fff}
+.field.wide{grid-column:span 2}
+.field>span{color:var(--muted);font-weight:500;font-size:11px}
+.field input,.field select{width:100%;border:0;padding:0;background:transparent;font-weight:500;font-size:16px;outline:0}
+.field:focus-within{border-color:var(--teal);box-shadow:0 0 0 3px rgba(23,107,96,.1)}
+.field.pair{flex-direction:row;gap:16px;align-items:center}
+.field.pair label{display:flex;flex-direction:column;gap:6px;flex:1}
+.field.pair label span{color:var(--muted);font-weight:500;font-size:11px}
+
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{min-height:36px;padding:9px 12px;border:1px solid transparent;border-radius:10px;background:#eef2f1;color:var(--muted);font-weight:500;font-size:12px}
+.chip.selected{background:var(--mint);color:var(--teal)}
+button.chip:hover{border-color:var(--teal);transform:translateY(-1px)}
+.interpretation{display:flex;flex-direction:column;gap:18px;padding:28px 30px;background:var(--mint)}
+.interpretation h3{font-size:18px}
+.interpretation strong{color:var(--teal);font-weight:700;font-size:11px}
+.interpretation p{margin-top:8px;font-size:14px}
+
+.primary,.secondary{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;padding:10px 24px;font-size:16px;text-decoration:none;font-weight:500}
+.primary{border:1px solid var(--teal);background:var(--teal);color:#fff}
+.primary:hover:not(:disabled){background:var(--teal-d);box-shadow:0 6px 14px rgba(23,107,96,.2);transform:translateY(-1px);color:#fff;text-decoration:none}
+.secondary{border:1px solid var(--line);background:#fff;color:var(--ink)}
+.secondary:hover{border-color:var(--teal);text-decoration:none}
+.primary:disabled,.secondary:disabled{cursor:not-allowed;opacity:.4}
+.full{width:100%}
+.info-strip{padding:20px 30px;display:flex;flex-direction:column;gap:6px;border:1px solid var(--line);border-radius:18px;background:var(--mint)}
+.info-strip strong{color:var(--teal);font-weight:600;font-size:14px}
+.info-strip span{color:var(--muted);font-size:13px}
+.foot-note{color:var(--muted);font-size:12px}
+.toast{position:fixed;z-index:30;top:104px;right:32px;max-width:min(420px,calc(100vw - 32px));display:flex;gap:18px;padding:14px 18px;border:1px solid #b8d7ce;border-radius:12px;background:#fff;color:var(--teal);box-shadow:0 10px 30px rgba(26,48,87,.15);text-align:left}
+.toast.err{border-color:#e7c37a;color:var(--warn)}
+
+.results-toolbar{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.results-toolbar h2{margin-right:auto}
+.tb{border:0;background:none;color:var(--teal);font-weight:600;font-size:13px;min-height:40px}
+.tb select{margin-left:5px;border:0;background:transparent;color:var(--teal);font-weight:600}
+.filter-panel{display:flex;align-items:center;gap:24px;flex-wrap:wrap;padding:16px 24px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.filter-panel input{width:min(320px,100%);accent-color:var(--teal)}
+.journey-list{display:flex;flex-direction:column;gap:24px}
+.journey-card{padding:24px;display:flex;flex-direction:column;gap:16px}
+.journey-top{display:flex;justify-content:space-between;gap:24px}
+.journey-top>div:first-child{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.match-badge{padding:8px 10px;border-radius:10px;background:var(--mint);color:var(--teal);font-weight:500;font-size:12px}
+.journey-card h3{font-size:21px}
+.journey-card .times{font-weight:500;font-size:15px}
+.journey-card p{color:var(--muted);font-size:13px}
+.price{width:214px;flex:none;display:flex;flex-direction:column;gap:4px}
+.price strong{font:700 30px Manrope,sans-serif}
+.price small{font-size:11px}
+.price span{color:var(--teal);font-weight:600;font-size:11px}
+.price span.over{color:var(--warn)}
+.route-line{padding:12px;background:#f3f7f5;font-size:12px;border-radius:8px}
+.journey-card .warning{color:var(--warn);font-size:12px}
+.card-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.save-button{border:0;background:none;color:var(--teal);font-weight:600;font-size:13px;min-height:44px;padding:0 12px;border-radius:10px}
+.save-button.saved,.secondary.saved{background:var(--mint);color:var(--teal)}
+.refine-card{display:flex;flex-direction:column;gap:16px;padding:24px;border:1px solid var(--line);border-radius:18px;background:#fff}
+.refine-card form{display:flex;gap:12px;flex-wrap:wrap}
+.refine-card input{flex:1 1 260px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 14px;font-size:16px}
+.refine-card input:focus{border-color:var(--teal);outline:0}
+.sparkle{color:var(--teal);font-size:24px}
+.back-link{width:max-content;border:0;background:none;color:#1f63b2;font-weight:700;font-size:18px;min-height:44px}
+
+.loading-card{padding:40px 32px;display:flex;flex-direction:column;align-items:center;gap:18px;text-align:center}
+.route-anim{width:min(420px,100%);height:40px}
+.route-anim circle.dot{animation:move 1.8s ease-in-out infinite}
+@keyframes move{0%{transform:translateX(0)}100%{transform:translateX(360px)}}
+@media (prefers-reduced-motion:reduce){.route-anim circle.dot{animation:none}}
+.steps{display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:14px}
+.steps .on{color:var(--teal);font-weight:600}
+
+.leg-tabs{display:flex;gap:16px;flex-wrap:wrap}
+.leg-tabs button{flex:0 1 260px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.leg-tabs button.active{border-color:var(--teal);background:var(--teal);color:#fff}
+.two-col{display:grid;grid-template-columns:minmax(0,808px) minmax(320px,432px);gap:24px;align-items:start}
+.itinerary,.booking-checklist{padding:24px;display:flex;flex-direction:column;gap:16px}
+.segment{display:grid;grid-template-columns:92px 1fr;gap:20px;padding:0 0 16px;border-bottom:1px solid var(--line)}
+.time{display:flex;flex-direction:column;gap:8px;color:var(--teal);font-weight:600;font-size:15px}
+.mode{display:inline-block;width:max-content;padding:3px 8px;border-radius:6px;background:var(--mint);font-size:11px;font-weight:600;text-transform:capitalize}
+.mode.buffer{background:#eef2f1;color:var(--muted)}
+.segment h3{font-size:17px}
+.segment p{margin-top:6px;color:var(--muted);font-size:13px}
+.segment .seg-links{margin-top:8px;display:flex;gap:16px;flex-wrap:wrap;font-size:13px}
+.warning-box{display:flex;flex-direction:column;gap:6px;padding:16px 24px;border:1px solid var(--line);border-radius:18px;background:var(--warnbg)}
+.warning-box strong{color:var(--warn);font-size:14px}
+.warning-box span{color:var(--muted);font-size:13px}
+.sidebar{display:flex;flex-direction:column;gap:20px}
+.cost-card,.why-card,.review-before{padding:24px;display:flex;flex-direction:column;gap:14px}
+.cost-card h3,.why-card h3,.review-before h2{font-size:20px}
+.cost-card dl{display:flex;flex-direction:column;gap:10px;font-size:14px}
+.cost-card dl div{display:flex;justify-content:space-between;gap:12px}
+.cost-card dd{white-space:nowrap}
+hr{width:100%;border:0;border-top:1px solid var(--line)}
+.total{font:700 36px Manrope,sans-serif}
+.why-card,.review-before{border:1px solid var(--line);border-radius:18px;background:var(--mint);box-shadow:0 8px 24px rgba(26,48,87,.08)}
+.why-card h3,.review-before h2{color:var(--teal)}
+.why-card ul,.review-before ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:4px;font-size:14px}
+.why-card li.no{color:var(--warn)}
+
+.preference-panel{margin:0 64px 24px;max-width:1192px;padding:32px;display:flex;flex-direction:column;gap:16px;border:1px solid var(--line2);border-radius:16px;background:#fff}
+.preference-panel h2{color:#1a2e42;font-weight:700}
+.preference-panel>p{color:#596e85;font-size:15px}
+.check-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 56px}
+.check{display:flex;align-items:center;gap:10px;font-size:16px;min-height:36px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--teal)}
+.booking-item{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:24px;border:1px solid var(--line);border-radius:18px;background:#fff}
+.booking-item.completed{border-color:#8ebfb5;background:#f4faf7}
+.booking-item h3{font-size:18px}
+.booking-item p{color:var(--muted);font-size:14px}
+.empty{padding:32px;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+
+@media (max-width:1180px){
+  .header,.page{padding-left:32px;padding-right:32px}
+  .preference-panel{margin-left:32px;margin-right:32px}
+  .header,.header nav{gap:24px}
+  .two-col{grid-template-columns:minmax(0,1fr) 340px}
+}
+@media (max-width:900px){
+  .form-grid{grid-template-columns:1fr 1fr}
+  .two-col{grid-template-columns:minmax(0,1fr)}
+  .check-grid{grid-template-columns:1fr}
+}
+@media (max-width:600px){
+  .header{padding:10px 16px;gap:8px 16px}
+  .header nav{gap:18px;order:3;width:100%}
+  .badge{display:none}
+  .page{padding:24px 16px}
+  .preference-panel{margin:0 16px 24px;padding:20px}
+  .form-grid{grid-template-columns:1fr}
+  .field.wide{grid-column:auto}
+  .field{padding:12px 16px}
+  .journey-top{flex-direction:column}
+  .price{width:auto}
+  .segment{grid-template-columns:64px 1fr;gap:12px}
+  .toast{top:auto;bottom:16px;right:16px}
+  .interpretation,.info-strip{padding:20px}
+}
+</style>
+</head>
+<body>
+<div id="app"><p style="padding:40px">Loading RouteAI…</p></div>
+<script>
+{
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = n => String(n).padStart(2, '0');
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('routeai:' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('routeai:' + k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------- dates & money ---------- */
+const localStr = (d, h) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(h)}:00`;
+function defaultDates() {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  let add = (5 - d.getDay() + 7) % 7; if (add < 3) add += 7;
+  const fri = new Date(d); fri.setDate(d.getDate() + add);
+  const sun = new Date(fri); sun.setDate(fri.getDate() + 2);
+  return { out: localStr(fri, 15), ret: localStr(sun, 22) };
+}
+const toDate = s => { const d = new Date(s); return isNaN(d) ? null : d; };
+const fmtDay = s => { const d = toDate(s); return d ? d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '—'; };
+const fmtWeekday = s => { const d = toDate(s); return d ? d.toLocaleDateString('en-GB', { weekday: 'long' }) : ''; };
+const fmtTime = s => { const d = toDate(s); return d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : ''; };
+const fmtLong = s => { const d = toDate(s); return d ? d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
+const fmtRange = (a, b) => {
+  const x = toDate(a), y = toDate(b); if (!x || !y) return '';
+  const m = d => d.toLocaleDateString('en-GB', { month: 'long' }).toUpperCase();
+  return x.getMonth() === y.getMonth() ? `${x.getDate()}–${y.getDate()} ${m(y)} ${y.getFullYear()}` : `${x.getDate()} ${m(x)} – ${y.getDate()} ${m(y)} ${y.getFullYear()}`;
+};
+const fmtDur = m => { m = Math.round(+m || 0); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; };
+const SYM = { EUR: '€', USD: '$', GBP: '£', CHF: 'CHF ' };
+const money = (n, cur) => (SYM[cur || S.trip.currency] || (cur || '') + ' ') + Math.round(+n || 0).toLocaleString('en-GB');
+const short = s => String(s || '').split(/[,·]/).pop().trim() || s;
+
+/* ---------- state ---------- */
+const PREFS = [
+  ['cheapest', 'Cheapest total journey'], ['fastest', 'Fastest door to door'], ['fewerTransfers', 'Fewer transfers'],
+  ['longerBuffers', 'Longer buffers'], ['preferTrains', 'Prefer trains'], ['avoidOvernight', 'Avoid overnight'],
+  ['avoidFlights', 'Avoid flights']
+];
+const BOOK_PREFS = [
+  ['baggage', 'Include baggage in displayed price'], ['direct', 'Book directly with transportation providers'],
+  ['recognizable', 'Prefer recognizable providers'], ['refundable', 'Flexible / refundable fares only'],
+  ['askFirst', 'Ask me before anything is booked']
+];
+const BAGGAGE = ['Personal item only', 'Personal item + cabin bag', 'Checked bag included'];
+const dd = defaultDates();
+const DEFAULT_TRIP = {
+  origin: '28 Rue de Chabrol, Paris', destination: 'ClinkNOORD · Badhuiskade 3, Amsterdam',
+  outbound: dd.out, returnDate: dd.ret, budget: 200, currency: 'EUR', baggage: 'Personal item + cabin bag', travelers: 1
+};
+const DEFAULT_REQUEST = 'Get me from my apartment in Paris to my hostel in Amsterdam next Friday after 3 PM, returning Sunday evening. Keep the round trip under €200. I’m bringing a cabin bag and want to avoid stressful transfers.';
+
+const S = {
+  page: 'plan',
+  trip: { ...DEFAULT_TRIP, ...store.get('trip', {}) },
+  request: store.get('request', DEFAULT_REQUEST),
+  prefs: store.get('prefs', { cheapest: true, fastest: false, fewerTransfers: true, longerBuffers: true, preferTrains: true, avoidOvernight: true, avoidFlights: false }),
+  bookPrefs: store.get('bookPrefs', { baggage: true, direct: true, recognizable: true, refundable: false, askFirst: true }),
+  results: store.get('results', null),
+  sort: 'best', maxPrice: null, filtersOpen: false,
+  current: store.get('current', null),
+  leg: 'outbound',
+  saved: store.get('saved', []),
+  booked: store.get('booked', {}),
+  loading: false, loadStep: 0, parsing: false, notice: '', noticeErr: false
+};
+if (toDate(S.trip.outbound) && toDate(S.trip.outbound) < new Date()) { S.trip.outbound = dd.out; S.trip.returnDate = dd.ret; }
+const persist = () => {
+  store.set('trip', S.trip); store.set('request', S.request); store.set('prefs', S.prefs); store.set('bookPrefs', S.bookPrefs);
+  store.set('results', S.results); store.set('current', S.current); store.set('saved', S.saved); store.set('booked', S.booked);
+};
+
+/* ---------- Claude (via this site's /api/plan server function) ---------- */
+let abort = null;
+function extractJSON(text) {
+  const t = String(text || '').replace(/```(?:json)?/g, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('No JSON in answer');
+  return JSON.parse(t.slice(a, b + 1));
+}
+async function askClaude(prompt, tier) {
+  abort = new AbortController();
+  let res;
+  try {
+    res = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, tier }), signal: abort.signal });
+  } catch (e) { if (e.name === 'AbortError') throw e; const x = new Error('unavailable'); x.code = 'unavailable'; throw x; }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const x = new Error(data.error || 'error'); x.code = res.status === 429 ? 'rate_limited' : (res.status === 404 || res.status === 503) ? 'unavailable' : 'error'; throw x; }
+  return extractJSON(data.text);
+}
+
+/* ---------- providers ---------- */
+const PROVIDERS = [
+  ['eurostar', 'https://www.eurostar.com/'], ['sncf', 'https://www.sncf-connect.com/'], ['tgv', 'https://www.sncf-connect.com/'], ['ouigo', 'https://www.ouigo.com/'],
+  ['deutsche bahn', 'https://www.bahn.com/'], ['db ', 'https://www.bahn.com/'], ['ice', 'https://www.bahn.com/'], ['ns ', 'https://www.ns.nl/en'], ['nederlandse', 'https://www.ns.nl/en'],
+  ['sncb', 'https://www.belgiantrain.be/'], ['trenitalia', 'https://www.trenitalia.com/'], ['italo', 'https://www.italotreno.com/'], ['renfe', 'https://www.renfe.com/'],
+  ['sbb', 'https://www.sbb.ch/en'], ['öbb', 'https://www.oebb.at/en/'], ['obb', 'https://www.oebb.at/en/'], ['nightjet', 'https://www.nightjet.com/'],
+  ['flixbus', 'https://www.flixbus.com/'], ['flix', 'https://www.flixbus.com/'], ['blablacar', 'https://www.blablacar.com/'], ['national express', 'https://www.nationalexpress.com/'],
+  ['megabus', 'https://www.megabus.com/'], ['greyhound', 'https://www.greyhound.com/'], ['amtrak', 'https://www.amtrak.com/'], ['via rail', 'https://www.viarail.ca/'],
+  ['avanti', 'https://www.avantiwestcoast.co.uk/'], ['lner', 'https://www.lner.co.uk/'], ['trainline', 'https://www.thetrainline.com/'],
+  ['ryanair', 'https://www.ryanair.com/'], ['easyjet', 'https://www.easyjet.com/'], ['vueling', 'https://www.vueling.com/'], ['wizz', 'https://wizzair.com/'],
+  ['transavia', 'https://www.transavia.com/'], ['klm', 'https://www.klm.com/'], ['air france', 'https://www.airfrance.com/'], ['lufthansa', 'https://www.lufthansa.com/'],
+  ['british airways', 'https://www.britishairways.com/'], ['iberia', 'https://www.iberia.com/'], ['ita airways', 'https://www.ita-airways.com/'], ['tap', 'https://www.flytap.com/'],
+  ['delta', 'https://www.delta.com/'], ['united', 'https://www.united.com/'], ['american airlines', 'https://www.aa.com/'], ['southwest', 'https://www.southwest.com/'],
+  ['jetblue', 'https://www.jetblue.com/'], ['spirit', 'https://www.spirit.com/'], ['frontier', 'https://www.flyfrontier.com/'], ['alaska', 'https://www.alaskaair.com/'],
+  ['gvb', 'https://www.gvb.nl/en'], ['ratp', 'https://www.ratp.fr/en'], ['tfl', 'https://tfl.gov.uk/'], ['bvg', 'https://www.bvg.de/en'], ['uber', 'https://www.uber.com/']
+];
+function providerLink(name) {
+  const n = ' ' + String(name || '').toLowerCase() + ' ';
+  const hit = PROVIDERS.find(([k]) => new RegExp('(^|[^a-zà-ÿ])' + k.trim() + '($|[^a-zà-ÿ])').test(n));
+  if (hit) return { url: hit[1], label: `${name} website` };
+  return { url: 'https://www.google.com/search?q=' + encodeURIComponent(`${name} tickets`), label: `Search for ${name} tickets` };
+}
+const mapsLink = (from, to) => `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(from)}&destination=${encodeURIComponent(to)}&travelmode=transit`;
+const flightsLink = (from, to, date) => `https://www.google.com/travel/flights?q=${encodeURIComponent(`flights from ${from} to ${to} on ${date}`)}`;
+
+/* ---------- demo data (used when AI is unavailable) ---------- */
+function demoResults() {
+  const seg = (time, arrive, mode, title, from, to, detail, provider = '', bookable = false, price = 0) => ({ time, arrive, mode, title, from, to, detail, provider, bookable, price });
+  const out1 = [
+    seg('15:30', '15:45', 'walk', 'Walk from your apartment', '28 Rue de Chabrol, Paris', 'Paris Gare du Nord', '15-minute walk'),
+    seg('15:45', '16:15', 'buffer', 'Station buffer · 30 minutes', 'Paris Gare du Nord', 'Paris Gare du Nord', 'Find platform and board before departure.'),
+    seg('16:15', '19:35', 'train', 'Eurostar · Paris → Amsterdam', 'Paris Gare du Nord', 'Amsterdam Centraal', '3h 20m · Standard', 'Eurostar', true, 88),
+    seg('19:35', '19:50', 'ferry', 'Walk + ferry to your hostel', 'Amsterdam Centraal', 'ClinkNOORD, Badhuiskade 3, Amsterdam', 'Free GVB F3 ferry across the IJ', 'GVB')
+  ];
+  const ret1 = [
+    seg('16:00', '16:15', 'ferry', 'Ferry + walk to Centraal', 'ClinkNOORD, Badhuiskade 3, Amsterdam', 'Amsterdam Centraal', 'Free GVB ferry', 'GVB'),
+    seg('16:15', '16:45', 'buffer', 'Station buffer · 30 minutes', 'Amsterdam Centraal', 'Amsterdam Centraal', 'Confirm platform and prepare to board.'),
+    seg('16:45', '20:05', 'train', 'Eurostar · Amsterdam → Paris', 'Amsterdam Centraal', 'Paris Gare du Nord', '3h 20m · Standard', 'Eurostar', true, 96),
+    seg('20:05', '20:20', 'walk', 'Walk to your apartment', 'Paris Gare du Nord', '28 Rue de Chabrol, Paris', '15-minute walk')
+  ];
+  const outC = [
+    seg('15:30', '15:55', 'metro', 'Metro to Paris Bercy', '28 Rue de Chabrol, Paris', 'Paris Bercy Seine bus station', 'Line 5 + Line 14', 'RATP'),
+    seg('16:00', '21:00', 'coach', 'FlixBus · Paris → Amsterdam', 'Paris Bercy Seine', 'Amsterdam Sloterdijk', '5h 00m · traffic may vary', 'FlixBus', true, 39),
+    seg('21:00', '21:20', 'metro', 'Metro + ferry to your hostel', 'Amsterdam Sloterdijk', 'ClinkNOORD, Badhuiskade 3, Amsterdam', 'Train to Centraal then F3 ferry', 'GVB', false, 4)
+  ];
+  const retC = [
+    seg('14:30', '14:55', 'metro', 'Ferry + train to Sloterdijk', 'ClinkNOORD, Badhuiskade 3, Amsterdam', 'Amsterdam Sloterdijk', 'Ferry then NS train', 'GVB', false, 4),
+    seg('15:00', '19:50', 'coach', 'FlixBus · Amsterdam → Paris', 'Amsterdam Sloterdijk', 'Paris Bercy Seine', '4h 50m', 'FlixBus', true, 45),
+    seg('19:55', '20:20', 'metro', 'Metro home', 'Paris Bercy Seine', '28 Rue de Chabrol, Paris', 'Line 14 + Line 5', 'RATP', false, 2)
+  ];
+  const outF = out1.map(s => s.mode === 'train' ? { ...s, title: 'Eurostar (fast service) · Paris → Amsterdam', arrive: '19:20', detail: '3h 05m · Standard', price: 96 } : s.mode === 'ferry' ? { ...s, time: '19:20', arrive: '19:35' } : s);
+  const retF = ret1.map(s => s.mode === 'train' ? { ...s, price: 102 } : s);
+  return {
+    id: 'demo', source: 'demo', generatedAt: Date.now(), trip: { ...DEFAULT_TRIP },
+    assumptions: ['Sample trip only — AI search is not connected.'],
+    journeys: [
+      { id: 'best', title: 'The easy train weekend', price: 184, outTimes: '15:30 → 19:50', retTimes: '16:00 → 20:20', outMinutes: 260, retMinutes: 260, changes: 1, modes: 'Walk + Eurostar + ferry',
+        route: 'Apartment → walk → Gare du Nord → Eurostar → Amsterdam Centraal → ferry → Hostel', note: 'Fits your budget and cabin bag. Costs €24 more than the cheapest option, saving about 90 minutes each way.',
+        warning: 'Separate local and rail services. 30-minute station buffer included.', why: [{ ok: true, text: 'Within €200 round-trip budget' }, { ok: true, text: 'Leaves Friday after 15:00' }, { ok: true, text: 'Back before 22:00 Sunday' }, { ok: true, text: 'Cabin bag included' }],
+        costs: [{ label: 'Outbound train', amount: 88 }, { label: 'Return train', amount: 96 }, { label: 'Walking + GVB ferry', amount: 0 }], legs: { outbound: out1, return: ret1 } },
+      { id: 'cheapest', title: 'A slower ride, a smaller bill', price: 94, outTimes: '15:30 → 21:20', retTimes: '14:30 → 20:20', outMinutes: 350, retMinutes: 350, changes: 3, modes: 'Metro + coach + metro + ferry',
+        route: 'Apartment → Metro → Paris Bercy → Coach → Sloterdijk → Train + ferry → Hostel', note: 'Saves about €90 versus the train, but each way takes 90 minutes longer with more local transfers.',
+        warning: 'Traffic may affect coach times.', why: [{ ok: true, text: 'Well under budget' }, { ok: false, text: 'Three changes each way' }],
+        costs: [{ label: 'Outbound coach', amount: 39 }, { label: 'Return coach', amount: 45 }, { label: 'Local transit', amount: 10 }], legs: { outbound: outC, return: retC } },
+      { id: 'fastest', title: 'Express train, earlier arrival', price: 198, outTimes: '15:30 → 19:35', retTimes: '16:00 → 20:20', outMinutes: 245, retMinutes: 260, changes: 1, modes: 'Walk + Eurostar + ferry',
+        route: 'Apartment → walk → Gare du Nord → Fast Eurostar → Centraal → ferry → Hostel', note: '15 minutes faster on the way out for €14 more than the best match. Just €2 under your budget.',
+        warning: 'Price and availability may change.', why: [{ ok: true, text: 'Within budget, barely' }, { ok: true, text: 'Earliest arrival' }],
+        costs: [{ label: 'Outbound train', amount: 96 }, { label: 'Return train', amount: 102 }, { label: 'Walking + GVB ferry', amount: 0 }], legs: { outbound: outF, return: retF } }
+    ]
+  };
+}
+
+/* ---------- normalise AI output ---------- */
+const MODES = ['walk', 'metro', 'bus', 'coach', 'train', 'flight', 'ferry', 'taxi', 'buffer', 'drive'];
+const str = (v, n = 300) => String(v ?? '').slice(0, n);
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const normSeg = s => ({
+  time: str(s?.time, 5), arrive: str(s?.arrive, 5), mode: MODES.includes(s?.mode) ? s.mode : 'train',
+  title: str(s?.title, 120), from: str(s?.from, 160), to: str(s?.to, 160), detail: str(s?.detail, 240),
+  provider: str(s?.provider, 60), bookable: !!s?.bookable, price: num(s?.price)
+});
+function normJourney(j, i) {
+  const id = ['best', 'cheapest', 'fastest'].includes(j?.id) ? j.id : 'alt' + i;
+  return {
+    id, title: str(j?.title, 80) || 'Journey option', price: num(j?.price), outTimes: str(j?.outTimes, 30), retTimes: str(j?.retTimes, 30),
+    outMinutes: num(j?.outMinutes), retMinutes: num(j?.retMinutes), changes: Math.round(num(j?.changes)), modes: str(j?.modes, 100),
+    route: str(j?.route, 260), note: str(j?.note, 300), warning: str(j?.warning, 220),
+    why: (Array.isArray(j?.why) ? j.why : []).slice(0, 7).map(w => ({ ok: w?.ok !== false, text: str(w?.text ?? w, 120) })),
+    costs: (Array.isArray(j?.costs) ? j.costs : []).slice(0, 10).map(c => ({ label: str(c?.label, 60), amount: num(c?.amount) })),
+    legs: { outbound: (j?.legs?.outbound || []).slice(0, 14).map(normSeg), return: (j?.legs?.return || []).slice(0, 14).map(normSeg) }
+  };
+}
+
+/* ---------- prompts ---------- */
+function tripBrief(extra) {
+  const t = S.trip;
+  const prefs = PREFS.filter(([k]) => S.prefs[k]).map(([, l]) => l);
+  const book = BOOK_PREFS.filter(([k]) => S.bookPrefs[k]).map(([, l]) => l);
+  return `TRIP
+From (door): ${t.origin}
+To (door): ${t.destination}
+Outbound: leave no earlier than ${fmtLong(t.outbound)} ${fmtTime(t.outbound)} local time
+Return: be back at the origin door by ${fmtLong(t.returnDate)} ${fmtTime(t.returnDate)} local time
+Budget: ${t.budget} ${t.currency} per person, round trip, all legs included
+Travelers: ${t.travelers}
+Baggage: ${t.baggage}
+Preferences: ${prefs.join('; ') || 'none'}
+Booking preferences: ${book.join('; ') || 'none'}
+${extra ? 'Extra request from the traveler: ' + extra : ''}`;
+}
+function searchPrompt(extra) {
+  return `You are RouteAI, a door-to-door trip planner for students. Today is ${fmtLong(new Date())}.
+${tripBrief(extra)}
+
+Build 3 complete round-trip journey options, door to door, using real operators, real stations/airports/stops and the schedules and fares typical for these dates as best you know them. They are estimates; the traveler books on provider sites.
+- id "best": best match for the preferences; id "cheapest": lowest total; id "fastest": shortest door-to-door. Make them genuinely different journeys where possible.
+- Include first/last mile (walk, metro, bus, taxi) and buffers as their own segments (mode "buffer"): ~30 min for trains/coaches, ~2h for flights incl. security. Times are local 24h HH:MM.
+- Respect the time windows. Try to stay in budget; if impossible, still give the best options and say so in "warning".
+- Prices in ${S.trip.currency}, per person. "price" is the round-trip total per person and must equal the sum of "costs".
+- "bookable": true only for tickets that should be bought in advance (train, coach, flight). Put the operator name in "provider".
+- "why": 3–6 checks against the traveler's constraints; ok=false where it fails one.
+- If a place is ambiguous, pick the most likely and list it in "assumptions".
+
+Reply with ONLY this JSON, no prose:
+{"assumptions":["..."],"journeys":[{"id":"best","title":"short friendly name, max 6 words","price":0,"outTimes":"HH:MM → HH:MM (door to door)","retTimes":"HH:MM → HH:MM","outMinutes":0,"retMinutes":0,"changes":0,"modes":"Walk + Eurostar + ferry","route":"Place → mode → Place → …","note":"1–2 sentences comparing with the other options","warning":"one practical caution","why":[{"ok":true,"text":"..."}],"costs":[{"label":"Outbound train","amount":0}],"legs":{"outbound":[{"time":"HH:MM","arrive":"HH:MM","mode":"walk|metro|bus|coach|train|flight|ferry|taxi|buffer|drive","title":"…","from":"…","to":"…","detail":"duration, class, tips","provider":"","bookable":false,"price":0}],"return":[]}}]}`;
+}
+function parsePrompt() {
+  const t = S.trip;
+  return `Read this trip request and turn it into structured fields. Today is ${fmtLong(new Date())} (${localStr(new Date(), new Date().getHours())}).
+Request: """${S.request.slice(0, 1500)}"""
+Current fields (keep any the request does not mention): ${JSON.stringify({ origin: t.origin, destination: t.destination, outbound: t.outbound, returnDate: t.returnDate, budget: t.budget, currency: t.currency, baggage: t.baggage, travelers: t.travelers })}
+Rules: outbound = earliest departure, returnDate = latest time to be back home, both "YYYY-MM-DDTHH:MM" in the future. "evening" means by 22:00 unless stated. baggage must be one of ${JSON.stringify(BAGGAGE)}. currency one of EUR, USD, GBP, CHF.
+Preference keys (true/false): cheapest, fastest, fewerTransfers, longerBuffers, preferTrains, avoidOvernight, avoidFlights.
+Reply with ONLY JSON: {"origin":"","destination":"","outbound":"","returnDate":"","budget":0,"currency":"EUR","baggage":"","travelers":1,"prefs":{},"assumptions":["short notes on how you read anything vague"]}`;
+}
+
+/* ---------- actions ---------- */
+let toastTimer;
+function toast(msg, err = false) { S.notice = msg; S.noticeErr = err; render(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.notice = ''; render(); }, 5000); }
+function go(page) { S.page = page; S.notice = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+
+async function readRequest() {
+  if (S.parsing) return;
+  S.parsing = true; render();
+  try {
+    const r = await askClaude(parsePrompt(), 'quick');
+    const t = S.trip;
+    if (r.origin) t.origin = str(r.origin, 160);
+    if (r.destination) t.destination = str(r.destination, 160);
+    if (toDate(r.outbound)) t.outbound = str(r.outbound, 16);
+    if (toDate(r.returnDate)) t.returnDate = str(r.returnDate, 16);
+    if (num(r.budget) > 0) t.budget = Math.round(num(r.budget));
+    if (SYM[r.currency]) t.currency = r.currency;
+    if (BAGGAGE.includes(r.baggage)) t.baggage = r.baggage;
+    if (num(r.travelers) >= 1) t.travelers = Math.min(9, Math.round(num(r.travelers)));
+    if (r.prefs && typeof r.prefs === 'object') for (const [k] of PREFS) if (typeof r.prefs[k] === 'boolean') S.prefs[k] = r.prefs[k];
+    S.parsedNotes = (Array.isArray(r.assumptions) ? r.assumptions : []).slice(0, 4).map(a => str(a, 160));
+    persist(); S.parsing = false; toast('Trip details updated from your request. Check them below.');
+  } catch (e) {
+    S.parsing = false;
+    if (e.name === 'AbortError') return render();
+    toast(e.code === 'unavailable' || e.code === 'not_granted' ? 'AI isn’t set up on this site yet. Fill in the fields below instead.' : 'Couldn’t read that request. Try rephrasing, or edit the fields directly.', true);
+  }
+}
+
+async function search(extra) {
+  const t = S.trip;
+  if (!t.origin.trim() || !t.destination.trim()) return toast('Add where you’re leaving from and where you’re going.', true);
+  if (!toDate(t.outbound) || !toDate(t.returnDate) || toDate(t.returnDate) <= toDate(t.outbound)) return toast('Check your dates: the return must be after the outbound.', true);
+  S.loading = true; S.loadStep = 0; S.page = 'results'; render(); window.scrollTo({ top: 0 });
+  const timer = setInterval(() => { if (S.loadStep < 3) { S.loadStep++; render(); } }, 6000);
+  try {
+    let r;
+    try { r = await askClaude(searchPrompt(extra), 'default'); }
+    catch (e) { if (e.name === 'AbortError' || e.code === 'unavailable' || e.code === 'not_granted' || e.code === 'rate_limited') throw e; r = await askClaude(searchPrompt(extra), 'default'); }
+    const journeys = (Array.isArray(r.journeys) ? r.journeys : []).slice(0, 5).map(normJourney).filter(j => j.legs.outbound.length);
+    if (!journeys.length) throw new Error('empty');
+    S.results = { id: String(Date.now()), source: 'ai', generatedAt: Date.now(), trip: { ...t }, extra: extra || '', assumptions: (r.assumptions || []).slice(0, 5).map(a => str(a, 200)), journeys };
+    S.maxPrice = null; S.sort = 'best';
+    toast(`Found ${journeys.length} door-to-door options.`);
+  } catch (e) {
+    if (e.name === 'AbortError') { toast('Search cancelled.'); }
+    else if (e.code === 'unavailable' || e.code === 'not_granted') { S.results = demoResults(); toast('AI search isn’t set up on this site yet, so you’re seeing the sample Paris → Amsterdam trip.', true); }
+    else if (e.code === 'rate_limited') toast('Too many searches right now. Wait a minute and try again.', true);
+    else toast('The search didn’t come back cleanly. Please try again.', true);
+  } finally { clearInterval(timer); S.loading = false; persist(); render(); }
+}
+
+const jKey = (rid, j) => `${rid}:${j.id}`;
+function toggleSave(key, journey, trip) {
+  const i = S.saved.findIndex(s => s.key === key);
+  if (i >= 0) { S.saved.splice(i, 1); toast('Journey removed from saved trips.'); }
+  else { S.saved.unshift({ key, journey, trip, savedAt: Date.now() }); toast('Journey saved on this device.'); }
+  persist();
+}
+function openJourney(id) {
+  const j = S.results.journeys.find(x => x.id === id); if (!j) return;
+  S.current = { key: jKey(S.results.id, j), journey: j, trip: S.results.trip };
+  S.leg = 'outbound'; persist(); go('review');
+}
+function bookItems(c) {
+  const out = [];
+  for (const leg of ['outbound', 'return']) (c.journey.legs[leg] || []).forEach((s, i) => { if (s.bookable) out.push({ id: `${leg}-${i}`, leg, s }); });
+  return out;
+}
+function checklistText(c) {
+  const t = c.trip, items = bookItems(c), done = S.booked[c.key] || [];
+  const lines = [`RouteAI trip: ${t.origin} → ${t.destination}`, `${fmtDay(t.outbound)} – ${fmtDay(t.returnDate)} · ${c.journey.title} · est. ${money(c.journey.price, t.currency)} per person`, ''];
+  items.forEach(({ id, leg, s }) => lines.push(`${done.includes(id) ? '[x]' : '[ ]'} ${leg === 'outbound' ? 'Outbound' : 'Return'} ${s.time}–${s.arrive} ${s.title} (${s.from} → ${s.to}) ~${money(s.price, t.currency)} · ${providerLink(s.provider).url}`));
+  lines.push('', 'Prices are estimates. Confirm times, fares and baggage rules with each provider.');
+  return lines.join('\n');
+}
+
+const actions = {
+  go: v => go(v),
+  pref: v => { S.prefs[v] = !S.prefs[v]; persist(); render(); },
+  bookPref: v => { S.bookPrefs[v] = !S.bookPrefs[v]; persist(); render(); },
+  read: () => readRequest(),
+  search: () => search(),
+  rerun: () => search(S.results?.extra),
+  cancel: () => abort && abort.abort(),
+  focusFields: () => { $('#origin')?.focus(); $('#origin')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
+  adjust: () => $('#trip-preferences')?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+  sortBy: () => {},
+  filters: () => { S.filtersOpen = !S.filtersOpen; render(); },
+  clearFilter: () => { S.maxPrice = null; render(); },
+  view: v => openJourney(v),
+  save: v => { const j = S.results.journeys.find(x => x.id === v); if (j) { toggleSave(jKey(S.results.id, j), j, S.results.trip); render(); } },
+  saveCurrent: () => { toggleSave(S.current.key, S.current.journey, S.current.trip); render(); },
+  openSaved: v => { const s = S.saved.find(x => x.key === v); if (!s) return; S.current = { key: s.key, journey: s.journey, trip: s.trip }; S.leg = 'outbound'; persist(); go('review'); },
+  removeSaved: v => { S.saved = S.saved.filter(x => x.key !== v); persist(); render(); },
+  leg: v => { S.leg = v; render(); },
+  refine: v => {
+    if (v === 'bag') { S.trip.baggage = 'Checked bag included'; return search('Include a checked bag for every traveler.'); }
+    if (v === 'earlier') { const d = toDate(S.trip.returnDate); d.setHours(d.getHours() - 2); S.trip.returnDate = localStr(d, d.getHours()); return search(); }
+    if (v === 'transfer') return search(`I'd pay up to ${money(30)} more per person to avoid a transfer.`);
+  },
+  book: v => {
+    const k = S.current.key, list = S.booked[k] || [];
+    S.booked[k] = list.includes(v) ? list.filter(x => x !== v) : [...list, v]; persist(); render();
+  },
+  copy: async () => {
+    try { await navigator.clipboard.writeText(checklistText(S.current)); toast('Checklist copied. Paste it into your notes or a message.'); }
+    catch { toast('Copy was blocked here. Select the checklist text and copy it manually.', true); }
+  },
+  resetTrip: () => { S.trip = { ...DEFAULT_TRIP }; S.request = DEFAULT_REQUEST; persist(); render(); },
+  dismiss: () => { S.notice = ''; render(); }
+};
+
+/* ---------- views ---------- */
+function header() {
+  const p = S.page;
+  return `<header class="header">
+    <button class="logo" data-a="go" data-v="plan" aria-label="RouteAI home"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg><span>routeai</span></button>
+    <nav aria-label="Primary navigation">
+      <button class="${p === 'plan' ? 'active' : ''}" data-a="go" data-v="plan">Plan Trip</button>
+      <button class="${p === 'results' || p === 'review' ? 'active' : ''}" data-a="go" data-v="results">Results</button>
+      <button class="${p === 'booking' ? 'active' : ''}" data-a="go" data-v="booking" ${S.current ? '' : 'disabled title="Choose a journey first"'}>Booking</button>
+      <button class="${p === 'saved' ? 'active' : ''}" data-a="go" data-v="saved">Saved (${S.saved.length})</button>
+    </nav>
+    <div class="spacer"></div>
+    <span class="badge">AI ESTIMATES · BOOK WITH PROVIDERS</span>
+  </header>`;
+}
+const field = (key, label, type = 'text', wide = false, extra = '') =>
+  `<label class="field ${wide ? 'wide' : ''}"><span>${label}</span><input id="${key}" data-f="${key}" type="${type}" value="${esc(S.trip[key])}" ${extra}></label>`;
+const check = (action, key, label, on) =>
+  `<label class="check"><input type="checkbox" data-a="${action}" data-v="${key}" ${on ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+
+function interpretation() {
+  const t = S.trip, prefs = PREFS.filter(([k]) => S.prefs[k]).map(([, l]) => l);
+  const notes = S.parsedNotes || [];
+  return `<h3>Here’s what I understood</h3>
+    <div><strong>MUST MEET</strong><p>${esc(fmtDay(t.outbound))} – ${esc(fmtDay(t.returnDate))} · Leave after ${esc(fmtTime(t.outbound))} ${esc(fmtWeekday(t.outbound))} · Back by ${esc(fmtTime(t.returnDate))} ${esc(fmtWeekday(t.returnDate))}
+      <br>${esc(money(t.budget))} per person, round trip · ${esc(t.baggage)} · ${t.travelers} traveler${t.travelers > 1 ? 's' : ''}</p></div>
+    <div><strong>PREFER</strong><p>${prefs.length ? esc(prefs.join(' · ')) : 'No preferences selected — I’ll balance price and time.'}
+      ${notes.map(n => `<br>${esc(n)}`).join('')}</p></div>
+    <button class="text-link" data-a="adjust">Edit preferences before searching →</button>`;
+}
+
+function planPage() {
+  const t = S.trip;
+  return `<main class="page">
+    <p class="eyebrow">MADE FOR YOUR SEMESTER ABROAD</p>
+    <h1>Your weekend trip, connected.</h1>
+    <p class="lede">Compare flights, trains, buses, and local transit in complete door-to-door journeys. You choose the route and book directly with providers.</p>
+    <section class="card request-card">
+      <h3>✧ &nbsp;Start with your plans. We’ll connect the dots.</h3>
+      <label for="request" class="muted">Where are you going, and what matters for this trip? Write it the way you’d text a friend.</label>
+      <textarea id="request" data-req>${esc(S.request)}</textarea>
+      <div class="row">
+        <button class="secondary" data-a="read" ${S.parsing ? 'disabled' : ''}>${S.parsing ? 'Reading your request…' : '✧ Fill in the details for me'}</button>
+        <button class="text-link" data-a="focusFields">Or edit the fields yourself →</button>
+      </div>
+    </section>
+    <section class="form-grid" aria-label="Trip details">
+      ${field('origin', 'FROM · address, station or city', 'text', true, 'autocomplete="street-address"')}
+      ${field('destination', 'TO · address, station or city', 'text', true)}
+      ${field('outbound', 'LEAVE AFTER', 'datetime-local')}
+      ${field('returnDate', 'BACK HOME BY', 'datetime-local')}
+      <div class="field pair">
+        <label><span>BUDGET / PERSON</span><input data-f="budget" type="number" min="0" step="5" inputmode="numeric" value="${esc(t.budget)}"></label>
+        <label style="flex:0 0 80px"><span>CURRENCY</span><select data-f="currency">${Object.keys(SYM).map(c => `<option ${c === t.currency ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      </div>
+      <div class="field pair">
+        <label><span>BAGGAGE</span><select data-f="baggage">${BAGGAGE.map(b => `<option ${b === t.baggage ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+        <label style="flex:0 0 70px"><span>TRAVELERS</span><select data-f="travelers">${[1, 2, 3, 4, 5, 6].map(n => `<option ${n === +t.travelers ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      </div>
+    </section>
+    <section class="chips" id="trip-preferences" aria-label="Trip preferences">
+      ${PREFS.map(([k, l]) => `<button class="chip ${S.prefs[k] ? 'selected' : ''}" data-a="pref" data-v="${k}" aria-pressed="${!!S.prefs[k]}">${S.prefs[k] ? '✓ ' : ''}${l}</button>`).join('')}
+    </section>
+    <section class="card interpretation" id="interp">${interpretation()}</section>
+    <div class="row">
+      <button class="primary" data-a="search" ${S.loading ? 'disabled' : ''}>Compare journeys →</button>
+      ${S.results ? `<button class="text-link" data-a="go" data-v="results">See last results</button>` : ''}
+      <button class="text-link" data-a="resetTrip">Start a new trip</button>
+    </div>
+    <section class="info-strip"><strong>You stay in the driver’s seat</strong>
+      <span>AI searches, compares, and explains. You inspect the options, choose your journey, and book with providers. Times and prices are estimates until you confirm them on the provider’s site.</span></section>
+  </main>`;
+}
+
+function loadingCard() {
+  const steps = ['Reading your trip and preferences', 'Finding stations, airports and stops near both doors', 'Comparing trains, buses and flights', 'Adding local transit, buffers and costs'];
+  return `<section class="card loading-card" aria-live="polite">
+    <svg class="route-anim" viewBox="0 0 420 40" aria-hidden="true"><line x1="20" y1="20" x2="400" y2="20" stroke="#dde6e2" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/><circle cx="20" cy="20" r="8" fill="#eaf5f0" stroke="#176b60" stroke-width="2"/><circle cx="400" cy="20" r="8" fill="#176b60"/><circle class="dot" cx="20" cy="20" r="5" fill="#176b60"/></svg>
+    <h2>Planning ${esc(short(S.trip.origin))} → ${esc(short(S.trip.destination))}</h2>
+    <div class="steps">${steps.map((s, i) => `<span class="${i === S.loadStep ? 'on' : ''}">${i < S.loadStep ? '✓' : i === S.loadStep ? '◌' : '·'} ${s}</span>`).join('')}</div>
+    <small>This usually takes 20–40 seconds.</small>
+    <button class="secondary" data-a="cancel">Cancel</button>
+  </section>`;
+}
+
+function journeyCard(j, r) {
+  const t = r.trip, key = jKey(r.id, j), saved = S.saved.some(s => s.key === key);
+  const badge = { best: '✧ Best preference match', cheapest: '€ Cheapest matching', fastest: '◷ Fastest matching' }[j.id] || '↗ Another option';
+  const over = j.price > t.budget;
+  return `<article class="card journey-card">
+    <div class="journey-top">
+      <div>
+        <span class="match-badge">${badge.replace('€', SYM[t.currency]?.trim() || '€')}</span>
+        <h3>${esc(j.title)}</h3>
+        <span class="times">${esc(fmtWeekday(t.outbound).slice(0, 3))} ${esc(j.outTimes)} &nbsp;/&nbsp; ${esc(fmtWeekday(t.returnDate).slice(0, 3))} ${esc(j.retTimes)}</span>
+        <p>Outbound ${fmtDur(j.outMinutes)} · Return ${fmtDur(j.retMinutes)} · ${esc(j.modes)} · ${j.changes} vehicle change${j.changes === 1 ? '' : 's'}</p>
+      </div>
+      <div class="price"><strong>${esc(money(j.price, t.currency))}</strong><small>per person · round trip · estimate</small>
+        <span class="${over ? 'over' : ''}">${over ? `${esc(money(j.price - t.budget, t.currency))} over budget` : 'Within budget'}</span></div>
+    </div>
+    <div class="route-line">${esc(j.route)}</div>
+    <p class="journey-note">${esc(j.note)}</p>
+    ${j.warning ? `<p class="warning">ⓘ ${esc(j.warning)}</p>` : ''}
+    <div class="card-actions">
+      <button class="primary" data-a="view" data-v="${esc(j.id)}">View journey →</button>
+      <button class="save-button ${saved ? 'saved' : ''}" data-a="save" data-v="${esc(j.id)}" aria-pressed="${saved}">${saved ? '♥ Saved' : '♡ Save'}</button>
+    </div>
+  </article>`;
+}
+
+function resultsPage() {
+  if (S.loading) return `<main class="page">${loadingCard()}</main>`;
+  const r = S.results;
+  if (!r) return `<main class="page"><section class="card empty"><h2>No journeys yet</h2><p class="muted">Tell RouteAI where you’re going and it’ll compare complete door-to-door options.</p><button class="primary" data-a="go" data-v="plan">Plan a trip →</button></section></main>`;
+  const t = r.trip, prices = r.journeys.map(j => j.price), lo = Math.floor(Math.min(...prices)), hi = Math.ceil(Math.max(...prices));
+  const max = S.maxPrice ?? hi;
+  const order = { best: 0, cheapest: 1, fastest: 2 };
+  const list = r.journeys.filter(j => j.price <= max).sort((a, b) =>
+    S.sort === 'cheapest' ? a.price - b.price : S.sort === 'fastest' ? (a.outMinutes + a.retMinutes) - (b.outMinutes + b.retMinutes) : (order[a.id] ?? 9) - (order[b.id] ?? 9));
+  const stale = JSON.stringify(t) !== JSON.stringify(S.trip);
+  return `<main class="page results-page">
+    <p class="eyebrow">${esc(short(t.origin).toUpperCase())} → ${esc(short(t.destination).toUpperCase())} · ${esc(fmtRange(t.outbound, t.returnDate))}</p>
+    <h1>A little less planning. A lot more weekend.</h1>
+    <p class="lede">${esc(t.origin)} → ${esc(t.destination)} · ${t.travelers} traveler${t.travelers > 1 ? 's' : ''} · All times local</p>
+    <div class="chips">
+      <span class="chip selected">${esc(fmtWeekday(t.outbound).slice(0, 3))} after ${esc(fmtTime(t.outbound))}</span>
+      <span class="chip selected">${esc(fmtWeekday(t.returnDate).slice(0, 3))} by ${esc(fmtTime(t.returnDate))}</span>
+      <span class="chip selected">${esc(money(t.budget, t.currency))} / person · round trip</span>
+      <span class="chip selected">${esc(t.baggage)}</span>
+      ${PREFS.filter(([k]) => S.prefs[k]).slice(0, 3).map(([, l]) => `<span class="chip selected">${l}</span>`).join('')}
+    </div>
+    ${r.source === 'demo' ? `<section class="warning-box"><strong>You’re looking at the sample trip</strong><span>AI search isn’t connected on this site yet (no API key on the server), so this is the built-in sample trip.</span></section>` : ''}
+    ${stale && r.source !== 'demo' ? `<section class="info-strip"><strong>Your trip details changed since this search</strong><span><button class="text-link" data-a="search">Search again with the new details →</button></span></section>` : ''}
+    ${r.assumptions?.length ? `<p class="muted">Assumed: ${r.assumptions.map(esc).join(' · ')}</p>` : ''}
+    <div class="results-toolbar">
+      <h2>${list.length} matching journey${list.length === 1 ? '' : 's'}</h2>
+      <label class="tb">Sort:<select data-sort><option value="best" ${S.sort === 'best' ? 'selected' : ''}>Best preference match</option><option value="cheapest" ${S.sort === 'cheapest' ? 'selected' : ''}>Cheapest first</option><option value="fastest" ${S.sort === 'fastest' ? 'selected' : ''}>Fastest first</option></select></label>
+      <button class="tb" data-a="filters" aria-expanded="${S.filtersOpen}">Filters · ${S.maxPrice !== null && S.maxPrice < hi ? '1 active' : 'All'} ▾</button>
+      <button class="tb" data-a="rerun">Refresh options</button>
+      <button class="tb" data-a="go" data-v="saved">Saved (${S.saved.length})</button>
+    </div>
+    ${S.filtersOpen ? `<section class="filter-panel"><label for="maxp">Maximum round-trip price <strong>${esc(money(max, t.currency))}</strong></label>
+      <input id="maxp" type="range" min="${lo}" max="${hi}" step="1" value="${max}" data-max><button class="text-link" data-a="clearFilter">Clear filter</button></section>` : ''}
+    <div class="journey-list">
+      ${list.map(j => journeyCard(j, r)).join('')}
+      ${list.length ? '' : `<section class="card empty"><h3>No journeys under ${esc(money(max, t.currency))}</h3><button class="primary" data-a="clearFilter">Clear price filter</button></section>`}
+    </div>
+    <section class="refine-card">
+      <div class="row"><span class="sparkle" aria-hidden="true">✧</span><strong>Refine your trip without starting over</strong></div>
+      <div class="chips">
+        <button class="chip selected" data-a="refine" data-v="bag">Include a checked bag</button>
+        <button class="chip selected" data-a="refine" data-v="earlier">Back 2 hours earlier</button>
+        <button class="chip selected" data-a="refine" data-v="transfer">${esc(money(30, t.currency))} more to avoid a transfer</button>
+      </div>
+      <form data-refine><input name="q" placeholder="Or ask for a change, e.g. “no flights” or “leave Saturday morning instead”" aria-label="Ask for a change"><button class="secondary">Update options</button></form>
+      <small>Your dates, budget, baggage, and endpoints stay in place unless you explicitly change them.</small>
+    </section>
+    <p class="foot-note">Times and fares are AI estimates based on typical schedules, not live availability. Always confirm on the provider’s site.</p>
+    <button class="back-link" data-a="go" data-v="plan">← Adjust trip</button>
+  </main>`;
+}
+
+function segmentRow(s, t, legDate) {
+  const links = [];
+  if (s.bookable && s.provider) { const p = providerLink(s.provider); links.push(`<a href="${p.url}" target="_blank" rel="noreferrer">${esc(p.label)} ↗</a>`); }
+  if (s.mode === 'flight') links.push(`<a href="${flightsLink(s.from, s.to, fmtDay(legDate))}" target="_blank" rel="noreferrer">Compare on Google Flights ↗</a>`);
+  if (['walk', 'metro', 'bus', 'ferry', 'taxi', 'drive'].includes(s.mode) && s.from && s.to) links.push(`<a href="${mapsLink(s.from, s.to)}" target="_blank" rel="noreferrer">Directions ↗</a>`);
+  return `<div class="segment">
+    <div class="time">${esc(s.time)}<span class="mode ${s.mode === 'buffer' ? 'buffer' : ''}">${esc(s.mode)}</span></div>
+    <div><h3>${esc(s.title)}</h3>
+      <p>${s.mode === 'buffer' ? '' : `${esc(s.from)} → ${esc(s.to)}<br>`}${esc(s.detail)}${s.arrive ? ` · arrive ${esc(s.arrive)}` : ''}${s.price ? ` · ~${esc(money(s.price, t.currency))}` : ''}</p>
+      ${links.length ? `<div class="seg-links">${links.join('')}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function reviewPage() {
+  const c = S.current;
+  if (!c) return `<main class="page"><section class="card empty"><h2>No journey selected</h2><button class="primary" data-a="go" data-v="results">See results →</button></section></main>`;
+  const j = c.journey, t = c.trip, out = S.leg === 'outbound', segs = j.legs[S.leg] || [];
+  const saved = S.saved.some(s => s.key === c.key);
+  const legDate = out ? t.outbound : t.returnDate;
+  const why = j.why.length ? j.why : [{ ok: j.price <= t.budget, text: `Within ${money(t.budget, t.currency)} round-trip budget` }];
+  const sum = j.costs.reduce((a, x) => a + x.amount, 0);
+  return `<main class="page review-page">
+    <button class="text-link" data-a="go" data-v="results">← Back to results</button>
+    <p class="eyebrow">${esc({ best: 'BEST PREFERENCE MATCH', cheapest: 'CHEAPEST MATCHING', fastest: 'FASTEST MATCHING' }[j.id] || 'JOURNEY OPTION')} · ${esc(money(j.price, t.currency))} ROUND TRIP</p>
+    <h1>${esc(j.title)}</h1>
+    <p class="lede">${esc(t.origin)} ↔ ${esc(t.destination)} · ${t.travelers} traveler${t.travelers > 1 ? 's' : ''} · ${esc(t.baggage)}</p>
+    <div class="leg-tabs" role="tablist">
+      <button role="tab" aria-selected="${out}" class="${out ? 'active' : ''}" data-a="leg" data-v="outbound">Outbound · ${esc(fmtDay(t.outbound))}</button>
+      <button role="tab" aria-selected="${!out}" class="${!out ? 'active' : ''}" data-a="leg" data-v="return">Return · ${esc(fmtDay(t.returnDate))}</button>
+    </div>
+    <div class="two-col">
+      <section class="card itinerary">
+        <h2>${esc(fmtDay(legDate))} · ${esc(out ? j.outTimes : j.retTimes)}</h2>
+        <p class="muted">${fmtDur(out ? j.outMinutes : j.retMinutes)} door to door · ${j.changes} vehicle change${j.changes === 1 ? '' : 's'} · local time</p>
+        ${segs.length ? segs.map(s => segmentRow(s, t, legDate)).join('') : '<p class="muted">No segments for this leg.</p>'}
+        <a href="${mapsLink(out ? t.origin : t.destination, out ? t.destination : t.origin)}" target="_blank" rel="noreferrer">Open the whole ${out ? 'outbound' : 'return'} route in Google Maps ↗</a>
+        <div class="warning-box"><strong>Separate services, separate responsibility</strong>
+          <span>${esc(j.warning || 'Connections between different operators are not protected.')} Confirm service times and allow more time if needed.</span></div>
+      </section>
+      <aside class="sidebar">
+        <section class="card cost-card">
+          <h3>Your full round trip</h3>
+          <dl>${j.costs.map(x => `<div><dt>${esc(x.label)}</dt><dd>${esc(money(x.amount, t.currency))}</dd></div>`).join('')}</dl>
+          <hr>
+          <div class="total">${esc(money(j.price * t.travelers, t.currency))}</div>
+          <p class="muted">Estimated total · ${t.travelers} traveler${t.travelers > 1 ? 's' : ''}<br>${esc(money(j.price, t.currency))} per person, round trip</p>
+          <small>${Math.abs(sum - j.price) > 1 && j.costs.length ? 'Line items are rounded estimates. ' : ''}Prices can change before provider checkout.</small>
+        </section>
+        <section class="why-card"><h3>✧ Why this journey?</h3>
+          <ul>${why.map(w => `<li class="${w.ok ? '' : 'no'}">${w.ok ? '✓' : '✗'} ${esc(w.text)}</li>`).join('')}</ul>
+          <small>${esc(j.note)}</small></section>
+        <button class="primary full" data-a="go" data-v="booking">Choose this journey →</button>
+        <button class="secondary full ${saved ? 'saved' : ''}" data-a="saveCurrent">${saved ? '♥ Saved trip' : '♡ Save trip'}</button>
+        <small class="muted">Choosing a journey opens your booking checklist.<br>No ticket is purchased or reserved.</small>
+      </aside>
+    </div>
+  </main>
+  <section class="preference-panel">
+    <h2>Adjust your recommendation</h2>
+    <div class="check-grid">${PREFS.map(([k, l]) => check('pref', k, l, S.prefs[k])).join('')}</div>
+    <div class="row"><button class="secondary" data-a="search">Re-plan with these preferences</button><p class="muted">Changes apply to your next search.</p></div>
+  </section>`;
+}
+
+function bookingPage() {
+  const c = S.current;
+  if (!c) return `<main class="page"><section class="card empty"><h2>Pick a journey first</h2><p class="muted">Your booking checklist appears once you choose a journey.</p><button class="primary" data-a="go" data-v="results">See results →</button></section></main>`;
+  const j = c.journey, t = c.trip, items = bookItems(c), done = S.booked[c.key] || [];
+  const count = items.filter(i => done.includes(i.id)).length;
+  const local = [...j.legs.outbound, ...j.legs.return].filter(s => !s.bookable && s.mode !== 'buffer');
+  return `<main class="page booking-page">
+    <button class="text-link" data-a="go" data-v="review">← Back to itinerary</button>
+    <p class="eyebrow">STEP 3 OF 3 · YOUR CHOICE, YOUR BOOKING</p>
+    <h1>${count && count === items.length ? 'All booked. Enjoy the trip.' : 'Ready when you are.'}</h1>
+    <p class="lede">${esc(j.title)} · ${esc(money(j.price, t.currency))} estimated round trip per person · ${t.travelers} traveler${t.travelers > 1 ? 's' : ''} · ${esc(fmtDay(t.outbound))} – ${esc(fmtDay(t.returnDate))}</p>
+    <section class="info-strip"><strong>You’ll complete bookings on provider websites.</strong>
+      <span>Choosing or saving a journey does not reserve tickets. Mark segments as booked yourself; RouteAI can’t see your purchases. Your checklist is saved on this device.</span></section>
+    <div class="two-col">
+      <section class="card booking-checklist">
+        <h2>Your booking checklist · ${count} of ${items.length} booked</h2>
+        ${items.length ? items.map(({ id, leg, s }) => {
+          const b = done.includes(id), p = providerLink(s.provider);
+          return `<article class="booking-item ${b ? 'completed' : ''}">
+            <h3>${b ? '☑' : '☐'} ${leg === 'outbound' ? 'Outbound' : 'Return'} ${esc(s.mode)} · ${esc(money(s.price * t.travelers, t.currency))}</h3>
+            <p>${esc(fmtDay(leg === 'outbound' ? t.outbound : t.returnDate))} · ${esc(s.time)}–${esc(s.arrive)} local<br>${esc(s.from)} → ${esc(s.to)}<br>${esc(s.title)} · ${t.travelers} traveler${t.travelers > 1 ? 's' : ''} · ${esc(t.baggage.toLowerCase())}</p>
+            <a href="${p.url}" target="_blank" rel="noreferrer">${esc(p.label)} ↗</a>
+            ${s.mode === 'flight' ? `<a href="${flightsLink(s.from, s.to, fmtDay(leg === 'outbound' ? t.outbound : t.returnDate))}" target="_blank" rel="noreferrer">Compare fares on Google Flights ↗</a>` : ''}
+            <small>Opens the provider’s site, not this exact fare. Search for the date and times above.</small>
+            <button class="${b ? 'secondary' : 'primary'}" data-a="book" data-v="${id}">${b ? 'Mark as not booked' : 'Mark as booked'}</button>
+          </article>`;
+        }).join('') : '<p class="muted">Nothing on this journey needs booking in advance.</p>'}
+        ${local.length ? `<p class="muted">Local travel · ${esc([...new Set(local.map(s => s.mode))].join(', '))} · pay as you go, no advance booking needed.</p>` : ''}
+      </section>
+      <aside class="review-before">
+        <h2>Before you open a provider</h2>
+        <ul><li>✓ Exact dates: ${esc(fmtDay(t.outbound))} and ${esc(fmtDay(t.returnDate))}</li><li>✓ Correct stations and direction</li><li>✓ ${esc(t.baggage)} on every ticket</li><li>✓ Names match travel documents</li><li>✓ Buffers between separate services</li><li>✓ Addresses for both ends</li></ul>
+        <hr>
+        <h3>Still yours to verify</h3>
+        <p class="muted">Recheck fare availability, baggage policy, refund rules, and local transit times. Separate services mean onward travel is not guaranteed.</p>
+        <button class="primary full" data-a="copy">Copy booking checklist</button>
+        <small>${count === items.length && items.length ? 'Everything is marked booked.' : 'No reservation has been made by RouteAI.'}</small>
+      </aside>
+    </div>
+  </main>
+  <section class="preference-panel">
+    <h2>Booking preferences</h2>
+    <div class="check-grid">${BOOK_PREFS.map(([k, l]) => check('bookPref', k, l, S.bookPrefs[k])).join('')}</div>
+    <p>You stay in control. RouteAI uses these in your next search; you review and purchase on provider websites.</p>
+  </section>`;
+}
+
+function savedPage() {
+  return `<main class="page">
+    <p class="eyebrow">SAVED ON THIS DEVICE</p>
+    <h1>Saved journeys</h1>
+    ${S.saved.length ? `<div class="journey-list">${S.saved.map(s => `<article class="card journey-card">
+      <div class="journey-top"><div><span class="match-badge">${esc(fmtDay(s.trip.outbound))} – ${esc(fmtDay(s.trip.returnDate))}</span><h3>${esc(s.journey.title)}</h3>
+        <p>${esc(s.trip.origin)} → ${esc(s.trip.destination)}<br>${esc(s.journey.modes)} · ${fmtDur(s.journey.outMinutes)} out</p></div>
+        <div class="price"><strong>${esc(money(s.journey.price, s.trip.currency))}</strong><small>per person · round trip · estimate</small></div></div>
+      <div class="card-actions"><button class="primary" data-a="openSaved" data-v="${esc(s.key)}">Open →</button><button class="save-button" data-a="removeSaved" data-v="${esc(s.key)}">Remove</button></div>
+    </article>`).join('')}</div>` : `<section class="card empty"><h3>Nothing saved yet</h3><p class="muted">Tap ♡ Save on any journey to keep it here.</p><button class="primary" data-a="go" data-v="${S.results ? 'results' : 'plan'}">${S.results ? 'Back to results' : 'Plan a trip'} →</button></section>`}
+  </main>`;
+}
+
+function render() {
+  const pages = { plan: planPage, results: resultsPage, review: reviewPage, booking: bookingPage, saved: savedPage };
+  const active = document.activeElement?.id;
+  $('#app').innerHTML = header()
+    + (S.notice ? `<button class="toast ${S.noticeErr ? 'err' : ''}" data-a="dismiss" aria-live="polite">${esc(S.notice)} <span aria-hidden="true">×</span></button>` : '')
+    + pages[S.page]();
+  if (active && $('#' + active)) $('#' + active).focus();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  if (b.tagName === 'INPUT') return; // checkboxes handled on change
+  const fn = actions[b.dataset.a]; if (fn) { e.preventDefault(); fn(b.dataset.v, b); }
+});
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.matches('input[type=checkbox][data-a]')) return actions[el.dataset.a](el.dataset.v);
+  if (el.matches('[data-sort]')) { S.sort = el.value; return render(); }
+  if (el.matches('[data-max]')) { S.maxPrice = +el.value; render(); return $('[data-max]')?.focus(); }
+  if (el.matches('select[data-f]')) { S.trip[el.dataset.f] = el.dataset.f === 'travelers' ? +el.value : el.value; persist(); const i = $('#interp'); if (i) i.innerHTML = interpretation(); }
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.matches('[data-req]')) { S.request = el.value; return persist(); }
+  if (el.matches('input[data-f]')) {
+    S.trip[el.dataset.f] = el.dataset.f === 'budget' ? Math.max(0, +el.value || 0) : el.value; persist();
+    const i = $('#interp'); if (i) i.innerHTML = interpretation();
+  }
+  if (el.matches('[data-max]')) { const l = $('label[for=maxp] strong'); if (l) l.textContent = money(+el.value, S.results.trip.currency); }
+});
+document.addEventListener('submit', e => {
+  if (!e.target.matches('[data-refine]')) return;
+  e.preventDefault();
+  const q = e.target.q.value.trim(); if (q) search(q);
+});
+
+render();
+}
+</script>
+</body>
+</html>
