@@ -31,7 +31,8 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         model: MODELS[tier],
-        max_tokens: tier === 'quick' ? 1024 : 8000,
+        max_tokens: tier === 'quick' ? 2048 : 16000,
+        system: 'You are the planning engine behind a trip-planner web app. Your reply is parsed by code: output exactly one JSON object in the shape the user message describes, with no prose, no markdown fences and no questions. If something is ambiguous, make a reasonable assumption and record it in the JSON.',
         messages: [{ role: 'user', content: prompt }]
       })
     });
@@ -41,7 +42,9 @@ export default async function handler(req, res) {
       return res.status(r.status === 429 ? 429 : 502).json({ error: data?.error?.message || 'Claude API error' });
     }
     const text = (data.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-    return res.status(200).json({ text });
+    // Shows up in Vercel → Logs → Runtime Logs, to help debug odd replies
+    console.log(JSON.stringify({ model: data.model, tier, stop_reason: data.stop_reason, usage: data.usage, reply_start: text.slice(0, 300) }));
+    return res.status(200).json({ text, stop_reason: data.stop_reason });
   } catch (e) {
     console.error(e);
     return res.status(502).json({ error: 'Could not reach the Claude API' });

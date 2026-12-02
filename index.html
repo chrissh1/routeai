@@ -265,10 +265,15 @@ const persist = () => {
 /* ---------- Claude (via this site's /api/plan server function) ---------- */
 let abort = null;
 function extractJSON(text) {
-  const t = String(text || '').replace(/```(?:json)?/g, '');
+  const t = String(text || '').replace(/```(?:json)?/gi, '');
   const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a < 0 || b < a) throw new Error('No JSON in answer');
-  return JSON.parse(t.slice(a, b + 1));
+  if (a < 0 || b < a) { const e = new Error('Claude replied without JSON: “' + t.trim().slice(0, 140) + '”'); e.code = 'bad_reply'; throw e; }
+  const body = t.slice(a, b + 1);
+  try { return JSON.parse(body); }
+  catch {
+    try { return JSON.parse(body.replace(/,\s*([}\]])/g, '$1').replace(/[“”]/g, '"')); }
+    catch { const e = new Error('Claude’s reply was cut off or malformed'); e.code = 'bad_reply'; throw e; }
+  }
 }
 async function askClaude(prompt, tier) {
   abort = new AbortController();
@@ -277,7 +282,8 @@ async function askClaude(prompt, tier) {
     res = await fetch('/api/plan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, tier }), signal: abort.signal });
   } catch (e) { if (e.name === 'AbortError') throw e; const x = new Error('unavailable'); x.code = 'unavailable'; throw x; }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) { const x = new Error(data.error || 'error'); x.code = res.status === 429 ? 'rate_limited' : (res.status === 404 || res.status === 503) ? 'unavailable' : 'error'; throw x; }
+  if (!res.ok) { const x = new Error(data.error || ('server error ' + res.status)); x.code = res.status === 429 ? 'rate_limited' : (res.status === 404 || res.status === 503) ? 'unavailable' : 'error'; throw x; }
+  if (data.stop_reason === 'max_tokens') { const x = new Error('Claude’s answer was too long and got cut off'); x.code = 'bad_reply'; throw x; }
   return extractJSON(data.text);
 }
 
@@ -357,6 +363,7 @@ function demoResults() {
 const MODES = ['walk', 'metro', 'bus', 'coach', 'train', 'flight', 'ferry', 'taxi', 'buffer', 'drive'];
 const str = (v, n = 300) => String(v ?? '').slice(0, n);
 const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const arr = v => Array.isArray(v) ? v : [];
 const normSeg = s => ({
   time: str(s?.time, 5), arrive: str(s?.arrive, 5), mode: MODES.includes(s?.mode) ? s.mode : 'train',
   title: str(s?.title, 120), from: str(s?.from, 160), to: str(s?.to, 160), detail: str(s?.detail, 240),
@@ -370,7 +377,10 @@ function normJourney(j, i) {
     route: str(j?.route, 260), note: str(j?.note, 300), warning: str(j?.warning, 220),
     why: (Array.isArray(j?.why) ? j.why : []).slice(0, 7).map(w => ({ ok: w?.ok !== false, text: str(w?.text ?? w, 120) })),
     costs: (Array.isArray(j?.costs) ? j.costs : []).slice(0, 10).map(c => ({ label: str(c?.label, 60), amount: num(c?.amount) })),
-    legs: { outbound: (j?.legs?.outbound || []).slice(0, 14).map(normSeg), return: (j?.legs?.return || []).slice(0, 14).map(normSeg) }
+    legs: {
+      outbound: arr(j?.legs?.outbound ?? j?.legs?.out ?? j?.outbound ?? j?.outboundLegs ?? j?.segments?.outbound).slice(0, 14).map(normSeg),
+      return: arr(j?.legs?.return ?? j?.legs?.inbound ?? j?.return ?? j?.inbound ?? j?.returnLegs ?? j?.segments?.return).slice(0, 14).map(normSeg)
+    }
   };
 }
 
@@ -419,7 +429,7 @@ Reply with ONLY JSON: {"origin":"","destination":"","outbound":"","returnDate":"
 
 /* ---------- actions ---------- */
 let toastTimer;
-function toast(msg, err = false) { S.notice = msg; S.noticeErr = err; render(); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.notice = ''; render(); }, 5000); }
+function toast(msg, err = false) { S.notice = msg; S.noticeErr = err; render(); clearTimeout(toastTimer); if (!err) toastTimer = setTimeout(() => { S.notice = ''; render(); }, 5000); }
 function go(page) { S.page = page; S.notice = ''; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
 
 async function readRequest() {
@@ -442,7 +452,7 @@ async function readRequest() {
   } catch (e) {
     S.parsing = false;
     if (e.name === 'AbortError') return render();
-    toast(e.code === 'unavailable' || e.code === 'not_granted' ? 'AI isn’t set up on this site yet. Fill in the fields below instead.' : 'Couldn’t read that request. Try rephrasing, or edit the fields directly.', true);
+    toast(e.code === 'unavailable' || e.code === 'not_granted' ? 'AI isn’t set up on this site yet. Fill in the fields below instead.' : `Couldn’t read that request: ${e.message || 'unknown error'}. Try rephrasing, or edit the fields directly.`, true);
   }
 }
 
@@ -456,8 +466,9 @@ async function search(extra) {
     let r;
     try { r = await askClaude(searchPrompt(extra), 'default'); }
     catch (e) { if (e.name === 'AbortError' || e.code === 'unavailable' || e.code === 'not_granted' || e.code === 'rate_limited') throw e; r = await askClaude(searchPrompt(extra), 'default'); }
-    const journeys = (Array.isArray(r.journeys) ? r.journeys : []).slice(0, 5).map(normJourney).filter(j => j.legs.outbound.length);
-    if (!journeys.length) throw new Error('empty');
+    const raw = Array.isArray(r) ? r : Array.isArray(r.journeys) ? r.journeys : Array.isArray(r.options) ? r.options : Array.isArray(r.routes) ? r.routes : [];
+    const journeys = raw.slice(0, 5).map(normJourney).filter(j => j.legs.outbound.length || j.price);
+    if (!journeys.length) { const x = new Error('Claude didn’t return any journeys for this trip. Try adding a city name to each address.'); x.code = 'bad_reply'; throw x; }
     S.results = { id: String(Date.now()), source: 'ai', generatedAt: Date.now(), trip: { ...t }, extra: extra || '', assumptions: (r.assumptions || []).slice(0, 5).map(a => str(a, 200)), journeys };
     S.maxPrice = null; S.sort = 'best';
     toast(`Found ${journeys.length} door-to-door options.`);
@@ -465,7 +476,7 @@ async function search(extra) {
     if (e.name === 'AbortError') { toast('Search cancelled.'); }
     else if (e.code === 'unavailable' || e.code === 'not_granted') { S.results = demoResults(); toast('AI search isn’t set up on this site yet, so you’re seeing the sample Paris → Amsterdam trip.', true); }
     else if (e.code === 'rate_limited') toast('Too many searches right now. Wait a minute and try again.', true);
-    else toast('The search didn’t come back cleanly. Please try again.', true);
+    else toast(`Search failed: ${e.message || 'unknown error'}. Please try again.`, true);
   } finally { clearInterval(timer); S.loading = false; persist(); render(); }
 }
 
